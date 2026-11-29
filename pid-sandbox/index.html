@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PID Controller Sandbox | EE Portfolio Project</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter for readability & JetBrains Mono for instrumentation numbers -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Soft, tactile range sliders designed for light & dark themes */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: #e2e8f0;
+        }
+        .dark input[type="range"]::-webkit-slider-runnable-track {
+            background: #334155;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+            margin-top: -6px;
+            transition: transform 0.12s ease;
+        }
+        .dark input[type="range"]::-webkit-slider-thumb {
+            border-color: #0f172a;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.14);
+        }
+        input[type="range"].slider-p::-webkit-slider-thumb { background: #2563eb; }
+        input[type="range"].slider-i::-webkit-slider-thumb { background: #d97706; }
+        input[type="range"].slider-d::-webkit-slider-thumb { background: #7c3aed; }
+        input[type="range"].slider-sp::-webkit-slider-thumb { background: #0d9488; }
+
+        /* Prevent accidental mobile page scrolling while dragging target height */
+        #simCanvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans min-h-screen antialiased transition-colors duration-200">
+
+    <!-- Clean, Airy Top Header -->
+    <header class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <!-- Title & Plain-English Subtitle -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2.5-7 4 14 2.5-7h6" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                        PID Controller Sandbox
+                    </h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Interactive Drone Hover &amp; Feedback Control Simulator
+                    </p>
+                </div>
+            </div>
+
+            <!-- Primary Quick Actions -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Auto-Demo Target Switcher -->
+                <button id="btnAutoDemo" class="px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-500/30 hover:bg-teal-100 dark:hover:bg-teal-500/25" title="Automatically moves the target height every few seconds so you can watch the drone respond">
+                    <span id="dotAutoDemo" class="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
+                    <span id="txtAutoDemo">Auto-Demo: ON</span>
+                </button>
+
+                <!-- Wind Gust Button -->
+                <button id="btnWindGust" class="px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/25" title="Push the drone downward with a sudden gust of wind">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 12H2" /></svg>
+                    <span>Wind Gust</span>
+                </button>
+
+                <!-- Pause / Play -->
+                <button id="btnPause" class="px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <svg id="iconPause" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6" /></svg>
+                    <svg id="iconPlay" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /></svg>
+                    <span id="txtPause">Pause</span>
+                </button>
+
+                <!-- Light / Dark Mode Toggle -->
+                <button id="btnTheme" class="p-2 rounded-xl border bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="Switch Light / Dark Mode" aria-label="Toggle color theme">
+                    <!-- Moon icon (shown in light mode) -->
+                    <svg id="iconMoon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
+                    <!-- Sun icon (shown in dark mode) -->
+                    <svg id="iconSun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- What's Happening Banner + Plain-English Presets -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+                    <strong class="text-slate-900 dark:text-white">How it works:</strong>
+                    A <strong class="text-blue-600 dark:text-blue-400">PID controller</strong> automatically adjusts the drone's motor power to hold the <span class="font-semibold text-blue-600 dark:text-blue-400">blue target height</span>. Pick a behavior below or drag the target line yourself.
+                </p>
+                <!-- Live Plain-English Narrator Pill -->
+                <div id="liveNarrator" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0">
+                    <span id="narratorDot" class="w-2 h-2 rounded-full bg-teal-500 shrink-0"></span>
+                    <span id="narratorText">Climbing smoothly toward target...</span>
+                </div>
+            </div>
+
+            <!-- Behavior Presets -->
+            <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                <span class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mr-1">Try a tuning:</span>
+                <button data-preset="optimal" class="preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">
+                    Smooth &amp; Tuned
+                </button>
+                <button data-preset="underdamped" class="preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">
+                    Bouncy (Overshoot)
+                </button>
+                <button data-preset="overdamped" class="preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">
+                    Slow &amp; Sluggish
+                </button>
+                <button data-preset="ponly" class="preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">
+                    Sags Below Target (No I)
+                </button>
+                <button data-preset="unstable" class="preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">
+                    Out of Control
+                </button>
+            </div>
+        </section>
+
+        <!-- Main Interactive Workspace: Left = Drone Chamber, Right = Graph & Sliders -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+            <!-- Left Column: Visual Drone Chamber -->
+            <div class="lg:col-span-5 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Flight Chamber</h2>
+                    <span class="text-xs text-blue-600 dark:text-blue-400 font-medium flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 11l5-5m0 0l5 5m-5-5v12" /></svg>
+                        Click or drag to move target
+                    </span>
+                </div>
+
+                <!-- Simulation Canvas Container -->
+                <div id="simContainer" class="relative w-full h-[380px] sm:h-[430px] lg:flex-1 lg:min-h-[450px]">
+                    <canvas id="simCanvas" class="block w-full h-full cursor-ns-resize"></canvas>
+
+                    <!-- Clean 3-Stat Floating Card -->
+                    <div class="absolute top-3 right-3 pointer-events-none bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 shadow-sm text-xs space-y-1.5 min-w-[136px]">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-slate-500 dark:text-slate-400">Target</span>
+                            <span id="hudTarget" class="font-mono font-semibold text-blue-600 dark:text-blue-400">7.0 m</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-slate-500 dark:text-slate-400">Drone</span>
+                            <span id="hudAlt" class="font-mono font-semibold text-teal-600 dark:text-teal-400">2.0 m</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <span class="text-slate-500 dark:text-slate-400">Motors</span>
+                            <span id="hudThrustPct" class="font-mono font-semibold text-amber-600 dark:text-amber-400">28%</span>
+                        </div>
+                    </div>
+
+                    <!-- Temporary Alert Badge (Wind Gust / Max Power) -->
+                    <div id="statusBadge" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 pointer-events-none px-3.5 py-1.5 rounded-full text-xs font-semibold border shadow-sm">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Clean Height Graph + Plain-English PID Sliders -->
+            <div class="lg:col-span-7 flex flex-col gap-5">
+
+                <!-- Live Height-Over-Time Graph -->
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                    <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-4">
+                            <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Height Over Time</h2>
+                            <div class="flex items-center gap-3 text-xs font-medium">
+                                <span class="flex items-center gap-1.5 text-blue-600 dark:text-blue-400">
+                                    <span class="w-3.5 h-0 border-t-2 border-dashed border-blue-600 dark:border-blue-400"></span>Target
+                                </span>
+                                <span class="flex items-center gap-1.5 text-teal-600 dark:text-teal-400">
+                                    <span class="w-3.5 h-0.5 bg-teal-600 dark:bg-teal-400 rounded-full"></span>Drone
+                                </span>
+                                <span id="legendControl" class="hidden items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                                    <span class="w-3.5 h-0.5 bg-amber-500 rounded-full"></span>Motor %
+                                </span>
+                            </div>
+                        </div>
+                        <button id="btnStepTest" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                            Replay Step Test
+                        </button>
+                    </div>
+
+                    <div id="plotContainer" class="relative w-full h-[200px] sm:h-[215px]">
+                        <canvas id="plotCanvas" class="block w-full h-full"></canvas>
+                    </div>
+
+                    <!-- 4 Clear Performance Metrics -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-center">
+                        <div class="py-2.5 px-2">
+                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Distance to Target</div>
+                            <div id="metricError" class="font-mono text-sm font-semibold text-slate-800 dark:text-white mt-0.5">0.00 m</div>
+                        </div>
+                        <div class="py-2.5 px-2">
+                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Rise Time</div>
+                            <div id="metricRise" class="font-mono text-sm font-semibold text-blue-600 dark:text-blue-400 mt-0.5">--</div>
+                        </div>
+                        <div class="py-2.5 px-2">
+                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Overshoot</div>
+                            <div id="metricOvershoot" class="font-mono text-sm font-semibold text-amber-600 dark:text-amber-400 mt-0.5">--</div>
+                        </div>
+                        <div class="py-2.5 px-2">
+                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Settling Time</div>
+                            <div id="metricSettling" class="font-mono text-sm font-semibold text-teal-600 dark:text-teal-400 mt-0.5">--</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3 Intuitive PID Control Cards with Live Force Bars -->
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Tune the Controller</h2>
+                        <span id="presetSummary" class="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
+                            Balanced gains for a fast, smooth hover.
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <!-- P Card -->
+                        <div class="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 flex flex-col justify-between space-y-3">
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <label for="sliderKp" class="text-xs font-bold text-blue-700 dark:text-blue-400">P &middot; Push Power</label>
+                                    <span id="valKp" class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-blue-100/80 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300">14.0</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                                    Pushes harder when far from target (<span class="font-mono">K<sub>p</sub></span>).
+                                </p>
+                            </div>
+                            <input id="sliderKp" type="range" min="0" max="35" step="0.2" value="14.0" class="w-full slider-p">
+                            <!-- Live Force Bar -->
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                    <span>Live Push</span>
+                                    <span id="termP" class="text-blue-600 dark:text-blue-400 font-semibold">0.0 N</span>
+                                </div>
+                                <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                    <div id="barP" class="h-full bg-blue-500 rounded-full transition-all duration-75" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- I Card -->
+                        <div class="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 flex flex-col justify-between space-y-3">
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <label for="sliderKi" class="text-xs font-bold text-amber-700 dark:text-amber-400">I &middot; Gravity Fix</label>
+                                    <span id="valKi" class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300">4.5</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                                    Builds up steady lift to beat gravity (<span class="font-mono">K<sub>i</sub></span>).
+                                </p>
+                            </div>
+                            <input id="sliderKi" type="range" min="0" max="25" step="0.1" value="4.5" class="w-full slider-i">
+                            <!-- Live Force Bar -->
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                    <span>Live Lift</span>
+                                    <span id="termI" class="text-amber-600 dark:text-amber-400 font-semibold">0.0 N</span>
+                                </div>
+                                <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                    <div id="barI" class="h-full bg-amber-500 rounded-full transition-all duration-75" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- D Card -->
+                        <div class="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 flex flex-col justify-between space-y-3">
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <label for="sliderKd" class="text-xs font-bold text-violet-700 dark:text-violet-400">D &middot; Brake</label>
+                                    <span id="valKd" class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-violet-100/80 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300">8.0</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                                    Applies smooth braking to stop bounce (<span class="font-mono">K<sub>d</sub></span>).
+                                </p>
+                            </div>
+                            <input id="sliderKd" type="range" min="0" max="20" step="0.1" value="8.0" class="w-full slider-d">
+                            <!-- Live Force Bar -->
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                    <span>Live Brake</span>
+                                    <span id="termD" class="text-violet-600 dark:text-violet-400 font-semibold">0.0 N</span>
+                                </div>
+                                <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                    <div id="barD" class="h-full bg-violet-500 rounded-full transition-all duration-75" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible Lab Conditions (Keeps main UI uncluttered!) -->
+                    <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button id="btnToggleLab" class="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1.5 transition">
+                            <svg id="labChevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+                            <span>Lab Options (Payload Mass, Sensor Noise, Thrust Graph)</span>
+                        </button>
+
+                        <div id="labPanel" class="hidden mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between text-xs">
+                                    <label for="sliderTarget" class="text-slate-600 dark:text-slate-300 font-medium">Target Height</label>
+                                    <span id="valTarget" class="font-mono text-teal-600 dark:text-teal-400 font-semibold">7.0 m</span>
+                                </div>
+                                <input id="sliderTarget" type="range" min="1.5" max="8.5" step="0.1" value="7.0" class="w-full slider-sp">
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between text-xs">
+                                    <label for="sliderMass" class="text-slate-600 dark:text-slate-300 font-medium">Drone Mass</label>
+                                    <span id="valMass" class="font-mono text-slate-700 dark:text-slate-200 font-semibold">1.0 kg</span>
+                                </div>
+                                <input id="sliderMass" type="range" min="0.5" max="2.2" step="0.1" value="1.0" class="w-full">
+                            </div>
+
+                            <div class="flex flex-col gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input id="toggleNoise" type="checkbox" class="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-0">
+                                    <span>Add Sensor Noise</span>
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input id="toggleAntiWindup" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 text-teal-600 focus:ring-0">
+                                    <span>Anti-Windup Clamping</span>
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input id="toggleThrustTrace" type="checkbox" class="rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0">
+                                    <span>Plot Motor Power (%)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Collapsible "Show the Engineering Math" Panel (Portfolio Depth) -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <button id="btnToggleMath" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 font-mono text-sm font-bold">
+                        &Sigma;
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Under the Hood: Physics &amp; Control Equations</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">1-DOF differential equation, discrete PID law, derivative-on-measurement, and saturation</p>
+                    </div>
+                </div>
+                <svg id="mathChevron" class="w-5 h-5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+            </button>
+
+            <div id="mathPanel" class="hidden border-t border-slate-100 dark:border-slate-800 px-5 py-5 bg-slate-50/70 dark:bg-slate-950/50">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+                        <h4 class="font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">1. Drone Dynamics</h4>
+                        <div class="font-mono text-[11px] bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 text-slate-800 dark:text-teal-300 overflow-x-auto">
+                            m&middot;y&Prime;(t) = u(t) &minus; m&middot;g &minus; b&middot;y&prime;(t) + F<sub>wind</sub>
+                        </div>
+                        <p>
+                            Simulated at a deterministic <span class="font-mono font-medium">120 Hz</span> step with realistic actuator saturation (<span class="font-mono">0–35 N</span>), gravity (<span class="font-mono">9.81 m/s&sup2;</span>), and linear air drag (<span class="font-mono">b = 0.35</span>).
+                        </p>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+                        <h4 class="font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider">2. Discrete PID Law</h4>
+                        <div class="font-mono text-[11px] bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 text-slate-800 dark:text-blue-300 overflow-x-auto">
+                            u[k] = K<sub>p</sub>e[k] + K<sub>i</sub>&Sigma;(e&middot;&Delta;t) &minus; K<sub>d</sub>(&Delta;y/&Delta;t)
+                        </div>
+                        <p>
+                            Uses <strong>derivative-on-measurement</strong> to avoid sudden thrust spikes ("derivative kick") when you jump the target height.
+                        </p>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+                        <h4 class="font-semibold text-violet-600 dark:text-violet-400 uppercase tracking-wider">3. Why Each Term Matters</h4>
+                        <ul class="space-y-1 list-disc list-inside">
+                            <li><strong>Gravity Droop:</strong> With <span class="font-mono">K<sub>i</sub> = 0</span>, the drone must stay below target to generate steady hover force.</li>
+                            <li><strong>Anti-Windup:</strong> Pauses integral buildup when motors saturate at 0% or 100%.</li>
+                            <li><strong>Noise Sensitivity:</strong> Turn on <em>Sensor Noise</em> in Lab Options to see why high <span class="font-mono">K<sub>d</sub></span> amplifies sensor jitter.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Physics Simulation, Canvas Rendering & UI Controller -->
+    <script>
+        (() => {
+            'use strict';
+
+            // =========================================================================
+            // 1. CONSTANTS, THEME PALETTES & STATE
+            // =========================================================================
+            const WORLD_HEIGHT = 10.0;       // Chamber height in meters (0m - 10m)
+            const GRAVITY = 9.81;            // m/s^2
+            const DRAG_COEFF = 0.35;         // Linear air resistance
+            const MAX_THRUST = 35.0;         // Max motor thrust (N)
+            const MIN_THRUST = 0.0;          // Min motor thrust (N)
+            const FIXED_DT = 1 / 120;        // 120 Hz fixed physics timestep
+            const PLOT_WINDOW_SEC = 10.0;    // Rolling graph window (seconds)
+
+            // Calm Daylight & Soft Dark Canvas Color Tokens
+            const THEMES = {
+                light: {
+                    simBgTop: '#f8fafc',
+                    simBgBot: '#f1f5f9',
+                    gridLine: 'rgba(148, 163, 184, 0.28)',
+                    gridBorder: '#cbd5e1',
+                    rulerText: '#64748b',
+                    rail: 'rgba(37, 99, 235, 0.14)',
+                    floorFill: '#e2e8f0',
+                    floorStroke: '#94a3b8',
+                    targetBand: 'rgba(37, 99, 235, 0.08)',
+                    targetLine: '#2563eb',
+                    targetPill: '#2563eb',
+                    targetPillText: '#ffffff',
+                    errorFill: 'rgba(244, 63, 94, 0.11)',
+                    errorLine: '#e11d48',
+                    droneArm: '#475569',
+                    droneSkid: '#64748b',
+                    droneBodyTop: '#334155',
+                    droneBodyBot: '#1e293b',
+                    droneAccent: '#0d9488',
+                    droneSatAccent: '#d97706',
+                    propeller: '#0f172a',
+                    plotBg: '#ffffff',
+                    plotGrid: 'rgba(148, 163, 184, 0.26)',
+                    plotAxisText: '#64748b',
+                    traceTarget: '#2563eb',
+                    traceDrone: '#0d9488',
+                    traceThrust: 'rgba(217, 119, 6, 0.55)',
+                    traceErrorShade: 'rgba(37, 99, 235, 0.08)'
+                },
+                dark: {
+                    simBgTop: '#0b1220',
+                    simBgBot: '#0f172a',
+                    gridLine: 'rgba(71, 85, 105, 0.30)',
+                    gridBorder: '#334155',
+                    rulerText: '#94a3b8',
+                    rail: 'rgba(96, 165, 250, 0.16)',
+                    floorFill: '#1e293b',
+                    floorStroke: '#475569',
+                    targetBand: 'rgba(96, 165, 250, 0.10)',
+                    targetLine: '#60a5fa',
+                    targetPill: '#2563eb',
+                    targetPillText: '#f8fafc',
+                    errorFill: 'rgba(251, 113, 133, 0.14)',
+                    errorLine: '#fb7185',
+                    droneArm: '#94a3b8',
+                    droneSkid: '#64748b',
+                    droneBodyTop: '#334155',
+                    droneBodyBot: '#0f172a',
+                    droneAccent: '#2dd4bf',
+                    droneSatAccent: '#fbbf24',
+                    propeller: '#e2e8f0',
+                    plotBg: '#0b1220',
+                    plotGrid: 'rgba(71, 85, 105, 0.32)',
+                    plotAxisText: '#94a3b8',
+                    traceTarget: '#60a5fa',
+                    traceDrone: '#2dd4bf',
+                    traceThrust: 'rgba(251, 191, 36, 0.55)',
+                    traceErrorShade: 'rgba(96, 165, 250, 0.10)'
+                }
+            };
+
+            const PRESETS = {
+                optimal: {
+                    kp: 14.0, ki: 4.5, kd: 8.0, mass: 1.0,
+                    summary: 'Balanced gains: reaches target quickly with almost no bounce.'
+                },
+                underdamped: {
+                    kp: 24.0, ki: 6.0, kd: 1.2, mass: 1.0,
+                    summary: 'Low Brake (D): overshoots the target and bounces before settling.'
+                },
+                overdamped: {
+                    kp: 5.0, ki: 1.2, kd: 12.5, mass: 1.0,
+                    summary: 'Heavy Brake (D): zero overshoot, but creeps slowly to the target.'
+                },
+                ponly: {
+                    kp: 10.0, ki: 0.0, kd: 5.5, mass: 1.0,
+                    summary: 'No Gravity Fix (I = 0): always sags below the target line.'
+                },
+                unstable: {
+                    kp: 18.0, ki: 22.0, kd: 0.2, mass: 1.0,
+                    summary: 'Too much gain and almost no Brake (D): oscillates out of control!'
+                }
+            };
+
+            const state = {
+                darkMode: false,
+                y: 2.5,
+                v: 0.0,
+                mass: 1.0,
+                targetY: 7.5,
+
+                kp: 14.0,
+                ki: 4.5,
+                kd: 8.0,
+
+                integral: 0.0,
+                prevMeasY: 2.5,
+                filteredDeriv: 0.0,
+                pTerm: 0.0,
+                iTerm: 0.0,
+                dTerm: 0.0,
+                thrust: 9.81,
+                isSaturated: false,
+
+                windForce: 0.0,
+                windTimer: 0.0,
+                sensorNoise: false,
+                antiWindup: true,
+                showThrustTrace: false,
+
+                // Auto-demo moves target periodically so visitors immediately see live behavior
+                autoDemo: true,
+                autoDemoTimer: 0.0,
+                autoDemoWaypoints: [7.5, 3.0, 6.8, 2.5],
+                autoDemoIdx: 0,
+
+                simTime: 0.0,
+                paused: false,
+                rotorAngle: 0.0,
+                particles: [],
+                history: [],
+                hasUserDragged: false,
+
+                step: {
+                    active: false,
+                    startTime: 0,
+                    startY: 2.5,
+                    targetY: 7.5,
+                    delta: 5.0,
+                    t10: null,
+                    t90: null,
+                    riseTime: null,
+                    maxOvershootPct: 0,
+                    lastOutsideBandTime: 0,
+                    settlingTime: null
+                }
+            };
+
+            // =========================================================================
+            // 2. DOM REFERENCES
+            // =========================================================================
+            const simCanvas = document.getElementById('simCanvas');
+            const simCtx = simCanvas.getContext('2d');
+            const simContainer = document.getElementById('simContainer');
+
+            const plotCanvas = document.getElementById('plotCanvas');
+            const plotCtx = plotCanvas.getContext('2d');
+            const plotContainer = document.getElementById('plotContainer');
+
+            // Sliders & Displays
+            const sliderKp = document.getElementById('sliderKp');
+            const sliderKi = document.getElementById('sliderKi');
+            const sliderKd = document.getElementById('sliderKd');
+            const sliderTarget = document.getElementById('sliderTarget');
+            const sliderMass = document.getElementById('sliderMass');
+
+            const valKp = document.getElementById('valKp');
+            const valKi = document.getElementById('valKi');
+            const valKd = document.getElementById('valKd');
+            const valTarget = document.getElementById('valTarget');
+            const valMass = document.getElementById('valMass');
+
+            const termP = document.getElementById('termP');
+            const termI = document.getElementById('termI');
+            const termD = document.getElementById('termD');
+            const barP = document.getElementById('barP');
+            const barI = document.getElementById('barI');
+            const barD = document.getElementById('barD');
+
+            // HUD, Narrator & Metrics
+            const hudAlt = document.getElementById('hudAlt');
+            const hudTarget = document.getElementById('hudTarget');
+            const hudThrustPct = document.getElementById('hudThrustPct');
+            const statusBadge = document.getElementById('statusBadge');
+            const narratorDot = document.getElementById('narratorDot');
+            const narratorText = document.getElementById('narratorText');
+            const presetSummary = document.getElementById('presetSummary');
+
+            const metricError = document.getElementById('metricError');
+            const metricRise = document.getElementById('metricRise');
+            const metricOvershoot = document.getElementById('metricOvershoot');
+            const metricSettling = document.getElementById('metricSettling');
+
+            // Buttons & Toggles
+            const btnAutoDemo = document.getElementById('btnAutoDemo');
+            const dotAutoDemo = document.getElementById('dotAutoDemo');
+            const txtAutoDemo = document.getElementById('txtAutoDemo');
+            const btnStepTest = document.getElementById('btnStepTest');
+            const btnWindGust = document.getElementById('btnWindGust');
+            const btnPause = document.getElementById('btnPause');
+            const iconPause = document.getElementById('iconPause');
+            const iconPlay = document.getElementById('iconPlay');
+            const txtPause = document.getElementById('txtPause');
+            const btnTheme = document.getElementById('btnTheme');
+            const iconMoon = document.getElementById('iconMoon');
+            const iconSun = document.getElementById('iconSun');
+
+            const toggleNoise = document.getElementById('toggleNoise');
+            const toggleAntiWindup = document.getElementById('toggleAntiWindup');
+            const toggleThrustTrace = document.getElementById('toggleThrustTrace');
+            const legendControl = document.getElementById('legendControl');
+            const presetBtns = document.querySelectorAll('.preset-btn');
+
+            const btnToggleLab = document.getElementById('btnToggleLab');
+            const labPanel = document.getElementById('labPanel');
+            const labChevron = document.getElementById('labChevron');
+
+            const btnToggleMath = document.getElementById('btnToggleMath');
+            const mathPanel = document.getElementById('mathPanel');
+            const mathChevron = document.getElementById('mathChevron');
+
+            function getTheme() {
+                return state.darkMode ? THEMES.dark : THEMES.light;
+            }
+
+            // =========================================================================
+            // 3. RESPONSIVE CANVAS SIZING (HiDPI)
+            // =========================================================================
+            let simWidth = 400, simHeight = 440;
+            let plotWidth = 600, plotHeight = 210;
+
+            function resizeCanvases() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                const simRect = simContainer.getBoundingClientRect();
+                simWidth = Math.max(200, simRect.width);
+                simHeight = Math.max(240, simRect.height);
+                simCanvas.width = Math.round(simWidth * dpr);
+                simCanvas.height = Math.round(simHeight * dpr);
+                simCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                const plotRect = plotContainer.getBoundingClientRect();
+                plotWidth = Math.max(240, plotRect.width);
+                plotHeight = Math.max(150, plotRect.height);
+                plotCanvas.width = Math.round(plotWidth * dpr);
+                plotCanvas.height = Math.round(plotHeight * dpr);
+                plotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                renderSimulation();
+                renderPlot();
+            }
+
+            const resizeObserver = new ResizeObserver(() => resizeCanvases());
+            resizeObserver.observe(simContainer);
+            resizeObserver.observe(plotContainer);
+
+            // =========================================================================
+            // 4. STEP-RESPONSE METRICS & TARGET HELPERS
+            // =========================================================================
+            function startStepMeasurement(fromY, toY) {
+                const delta = toY - fromY;
+                if (Math.abs(delta) < 0.4) {
+                    state.step.active = false;
+                    return;
+                }
+                state.step = {
+                    active: true,
+                    startTime: state.simTime,
+                    startY: fromY,
+                    targetY: toY,
+                    delta: delta,
+                    t10: null,
+                    t90: null,
+                    riseTime: null,
+                    maxOvershootPct: 0,
+                    lastOutsideBandTime: state.simTime,
+                    settlingTime: null
+                };
+            }
+
+            function updateStepMetrics() {
+                const s = state.step;
+                if (!s.active) return;
+
+                const elapsed = state.simTime - s.startTime;
+                const progress = (state.y - s.startY) / s.delta;
+
+                if (s.t10 === null && progress >= 0.1) s.t10 = elapsed;
+                if (s.t90 === null && progress >= 0.9) {
+                    s.t90 = elapsed;
+                    if (s.t10 !== null) s.riseTime = Math.max(0.01, s.t90 - s.t10);
+                }
+
+                if (progress > 1.0) {
+                    const pct = (progress - 1.0) * 100;
+                    if (pct > s.maxOvershootPct) s.maxOvershootPct = pct;
+                }
+
+                const tol = Math.max(0.025 * Math.abs(s.delta), 0.06);
+                if (Math.abs(state.y - s.targetY) > tol) {
+                    s.lastOutsideBandTime = state.simTime;
+                    s.settlingTime = null;
+                } else if (state.simTime - s.lastOutsideBandTime >= 0.45 && s.settlingTime === null) {
+                    s.settlingTime = Math.max(0.05, s.lastOutsideBandTime - s.startTime);
+                }
+            }
+
+            function setTargetHeight(newY, fromUser = false) {
+                const clamped = Math.max(1.5, Math.min(8.5, Math.round(newY * 10) / 10));
+                const prevTarget = state.targetY;
+                state.targetY = clamped;
+                sliderTarget.value = clamped.toFixed(1);
+                valTarget.textContent = `${clamped.toFixed(1)} m`;
+
+                if (fromUser && state.autoDemo) {
+                    setAutoDemo(false);
+                }
+                if (Math.abs(clamped - prevTarget) >= 0.35) {
+                    startStepMeasurement(state.y, clamped);
+                }
+            }
+
+            function setAutoDemo(enabled) {
+                state.autoDemo = enabled;
+                state.autoDemoTimer = 0;
+                txtAutoDemo.textContent = enabled ? 'Auto-Demo: ON' : 'Auto-Demo: OFF';
+                if (enabled) {
+                    btnAutoDemo.className = 'px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-500/30 hover:bg-teal-100 dark:hover:bg-teal-500/25';
+                    dotAutoDemo.className = 'w-2 h-2 rounded-full bg-teal-500 animate-pulse';
+                } else {
+                    btnAutoDemo.className = 'px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+                    dotAutoDemo.className = 'w-2 h-2 rounded-full bg-slate-400';
+                }
+            }
+
+            function runCleanStepTest() {
+                state.y = 2.5;
+                state.v = 0.0;
+                state.targetY = 7.5;
+                state.windForce = 0.0;
+                state.windTimer = 0.0;
+                state.prevMeasY = 2.5;
+                state.filteredDeriv = 0.0;
+                state.autoDemoTimer = 0.0;
+                state.autoDemoIdx = 0;
+
+                const hoverForce = state.mass * GRAVITY;
+                state.integral = state.ki > 0.01 ? (hoverForce / state.ki) : 0.0;
+                state.thrust = hoverForce;
+
+                sliderTarget.value = state.targetY.toFixed(1);
+                valTarget.textContent = `${state.targetY.toFixed(1)} m`;
+
+                state.history = [];
+                state.simTime = 0.0;
+                for (let t = -0.5; t < 0; t += 0.02) {
+                    state.history.push({
+                        t: t,
+                        y: 2.5,
+                        target: 2.5,
+                        thrustPct: (hoverForce / MAX_THRUST) * 100
+                    });
+                }
+
+                startStepMeasurement(2.5, 7.5);
+                if (state.paused) togglePause();
+            }
+
+            // =========================================================================
+            // 5. PHYSICS & PID CONTROLLER STEP (120 Hz)
+            // =========================================================================
+            function gaussianNoise() {
+                return (Math.random() + Math.random() + Math.random() - 1.5) * 2;
+            }
+
+            function physicsStep(dt) {
+                state.simTime += dt;
+
+                // Gentle Auto-Demo target switching every 4.8 seconds
+                if (state.autoDemo) {
+                    state.autoDemoTimer += dt;
+                    if (state.autoDemoTimer >= 4.8) {
+                        state.autoDemoTimer = 0;
+                        state.autoDemoIdx = (state.autoDemoIdx + 1) % state.autoDemoWaypoints.length;
+                        setTargetHeight(state.autoDemoWaypoints[state.autoDemoIdx], false);
+                    }
+                }
+
+                // Sensor measurement + optional noise
+                const noiseAmp = state.sensorNoise ? 0.045 : 0.0;
+                const measuredY = state.y + gaussianNoise() * noiseAmp;
+                const error = state.targetY - measuredY;
+
+                // P Term
+                state.pTerm = state.kp * error;
+
+                // D Term (Derivative-on-Measurement to avoid derivative kick)
+                const rawVel = (measuredY - state.prevMeasY) / dt;
+                state.prevMeasY = measuredY;
+                const alpha = state.sensorNoise ? 0.25 : 0.6;
+                state.filteredDeriv = alpha * rawVel + (1 - alpha) * state.filteredDeriv;
+                state.dTerm = -state.kd * state.filteredDeriv;
+
+                // I Term + optional conditional anti-windup
+                const tentativeInt = state.integral + error * dt;
+                const tentativeU = state.pTerm + state.ki * tentativeInt + state.dTerm;
+
+                if (state.antiWindup) {
+                    const highSat = tentativeU > MAX_THRUST && error > 0;
+                    const lowSat = tentativeU < MIN_THRUST && error < 0;
+                    if (!highSat && !lowSat) {
+                        const maxInt = state.ki > 0.001 ? (MAX_THRUST * 1.2) / state.ki : 0;
+                        state.integral = Math.max(-maxInt, Math.min(maxInt, tentativeInt));
+                    }
+                } else {
+                    state.integral = Math.max(-200, Math.min(200, tentativeInt));
+                }
+                state.iTerm = state.ki * state.integral;
+
+                // Total Thrust with physical actuator limits
+                const rawThrust = state.pTerm + state.iTerm + state.dTerm;
+                state.thrust = Math.max(MIN_THRUST, Math.min(MAX_THRUST, rawThrust));
+                state.isSaturated = (rawThrust >= MAX_THRUST - 0.01) || (rawThrust <= MIN_THRUST + 0.01);
+
+                // Wind gust decay
+                if (state.windTimer > 0) {
+                    state.windTimer = Math.max(0, state.windTimer - dt);
+                    if (state.windTimer === 0) state.windForce = 0;
+                }
+
+                // Newton's 2nd Law
+                const netForce = state.thrust - (state.mass * GRAVITY) - (DRAG_COEFF * state.v) + state.windForce;
+                state.v += (netForce / state.mass) * dt;
+                state.y += state.v * dt;
+
+                // Floor & ceiling bounds
+                if (state.y < 0.4) {
+                    state.y = 0.4;
+                    if (state.v < 0) state.v = -state.v * 0.2;
+                } else if (state.y > WORLD_HEIGHT - 0.4) {
+                    state.y = WORLD_HEIGHT - 0.4;
+                    if (state.v > 0) state.v = -state.v * 0.2;
+                }
+
+                // Rotor spin & gentle airflow visuals
+                const thrustRatio = state.thrust / MAX_THRUST;
+                state.rotorAngle += (10 + thrustRatio * 42) * dt;
+                updateParticles(dt, thrustRatio);
+
+                // Telemetry recording (~60 Hz)
+                if (state.history.length === 0 || (state.simTime - state.history[state.history.length - 1].t) >= 0.016) {
+                    state.history.push({
+                        t: state.simTime,
+                        y: state.y,
+                        target: state.targetY,
+                        thrustPct: thrustRatio * 100
+                    });
+                    const cutoff = state.simTime - PLOT_WINDOW_SEC;
+                    while (state.history.length > 0 && state.history[0].t < cutoff) {
+                        state.history.shift();
+                    }
+                }
+
+                updateStepMetrics();
+            }
+
+            function updateParticles(dt, thrustRatio) {
+                // Subtle airflow rings beneath rotors
+                if (thrustRatio > 0.08 && Math.random() < 0.25 + thrustRatio * 0.4) {
+                    const side = Math.random() < 0.5 ? -1 : 1;
+                    state.particles.push({
+                        x: side * (36 + (Math.random() - 0.5) * 10),
+                        y: state.y - 0.16,
+                        vx: (Math.random() - 0.5) * 10,
+                        vy: -(1.6 + thrustRatio * 3.8),
+                        life: 1.0,
+                        size: 2.0 + thrustRatio * 1.8,
+                        type: 'thrust'
+                    });
+                }
+
+                // Wind gust streaks
+                if (state.windTimer > 0 && Math.random() < 0.65) {
+                    state.particles.push({
+                        x: (Math.random() - 0.5) * (simWidth * 0.65),
+                        y: WORLD_HEIGHT,
+                        vx: (Math.random() - 0.5) * 6,
+                        vy: -13.0,
+                        life: 1.0,
+                        size: 2.0,
+                        type: 'wind'
+                    });
+                }
+
+                for (let i = state.particles.length - 1; i >= 0; i--) {
+                    const p = state.particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= (p.type === 'wind' ? 1.8 : 2.8) * dt;
+                    if (p.life <= 0 || p.y < 0.15) state.particles.splice(i, 1);
+                }
+            }
+
+            // =========================================================================
+            // 6. CANVAS RENDERING: CLEAN FLIGHT CHAMBER
+            // =========================================================================
+            function worldYToCanvasY(worldY) {
+                const padTop = 24, padBottom = 26;
+                return padTop + (1 - worldY / WORLD_HEIGHT) * (simHeight - padTop - padBottom);
+            }
+
+            function canvasYToWorldY(canvasY) {
+                const padTop = 24, padBottom = 26;
+                const norm = 1 - (canvasY - padTop) / (simHeight - padTop - padBottom);
+                return Math.max(1.5, Math.min(8.5, norm * WORLD_HEIGHT));
+            }
+
+            function renderSimulation() {
+                const ctx = simCtx;
+                const c = getTheme();
+                const w = simWidth, h = simHeight;
+                const centerX = w * 0.54;
+
+                // Soft vertical background gradient
+                const bg = ctx.createLinearGradient(0, 0, 0, h);
+                bg.addColorStop(0, c.simBgTop);
+                bg.addColorStop(1, c.simBgBot);
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, w, h);
+
+                // Clean ruler lines (every 2m for less visual noise, subtle ticks every 1m)
+                ctx.lineWidth = 1;
+                for (let m = 0; m <= WORLD_HEIGHT; m += 1) {
+                    const py = worldYToCanvasY(m);
+                    ctx.strokeStyle = (m === 0 || m === WORLD_HEIGHT) ? c.gridBorder : c.gridLine;
+                    ctx.beginPath();
+                    ctx.moveTo(42, py);
+                    ctx.lineTo(w - 14, py);
+                    ctx.stroke();
+
+                    if (m % 2 === 0) {
+                        ctx.fillStyle = c.rulerText;
+                        ctx.font = '500 11px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'right';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(`${m}m`, 34, py);
+                    }
+                }
+
+                // Floor strip
+                const floorY = worldYToCanvasY(0);
+                ctx.fillStyle = c.floorFill;
+                ctx.fillRect(42, floorY, w - 56, h - floorY);
+                ctx.strokeStyle = c.floorStroke;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(42, floorY);
+                ctx.lineTo(w - 14, floorY);
+                ctx.stroke();
+
+                // Subtle vertical flight track
+                ctx.strokeStyle = c.rail;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(centerX, worldYToCanvasY(0));
+                ctx.lineTo(centerX, worldYToCanvasY(WORLD_HEIGHT));
+                ctx.stroke();
+
+                const targetPy = worldYToCanvasY(state.targetY);
+                const dronePy = worldYToCanvasY(state.y);
+
+                // Soft target tolerance zone
+                const bandTop = worldYToCanvasY(Math.min(WORLD_HEIGHT, state.targetY + 0.18));
+                const bandBot = worldYToCanvasY(Math.max(0, state.targetY - 0.18));
+                ctx.fillStyle = c.targetBand;
+                ctx.fillRect(42, bandTop, w - 56, bandBot - bandTop);
+
+                // Visual Error Gap Highlight (instantly shows what the controller is trying to close!)
+                const errMeters = state.targetY - state.y;
+                if (Math.abs(dronePy - targetPy) > 10) {
+                    const topY = Math.min(dronePy, targetPy);
+                    const gapH = Math.abs(dronePy - targetPy);
+                    ctx.fillStyle = c.errorFill;
+                    ctx.fillRect(centerX - 18, topY, 36, gapH);
+
+                    ctx.save();
+                    ctx.strokeStyle = c.errorLine;
+                    ctx.lineWidth = 1.8;
+                    ctx.setLineDash([4, 3]);
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, dronePy);
+                    ctx.lineTo(centerX, targetPy);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Clear gap label when space allows
+                    if (gapH > 32) {
+                        const midY = (dronePy + targetPy) / 2;
+                        ctx.fillStyle = c.errorLine;
+                        ctx.font = '600 10px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(`Gap ${Math.abs(errMeters).toFixed(1)}m`, centerX + 24, midY);
+                    }
+                }
+
+                // Dashed Target Setpoint Line
+                ctx.save();
+                ctx.strokeStyle = c.targetLine;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([7, 5]);
+                ctx.beginPath();
+                ctx.moveTo(42, targetPy);
+                ctx.lineTo(w - 14, targetPy);
+                ctx.stroke();
+                ctx.restore();
+
+                // Draggable Target Pill on Left Side
+                ctx.fillStyle = c.targetPill;
+                ctx.beginPath();
+                ctx.roundRect(46, targetPy - 12, 82, 24, 8);
+                ctx.fill();
+                ctx.fillStyle = c.targetPillText;
+                ctx.font = '600 10.5px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`↕ TARGET`, 87, targetPy);
+
+                // Airflow & Wind Particles
+                for (const p of state.particles) {
+                    const px = centerX + p.x;
+                    const py = worldYToCanvasY(p.y);
+                    if (p.type === 'wind') {
+                        ctx.strokeStyle = `rgba(217, 119, 6, ${p.life * 0.65})`;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(px, py - 16);
+                        ctx.lineTo(px, py);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = state.darkMode
+                            ? `rgba(45, 212, 191, ${p.life * 0.4})`
+                            : `rgba(13, 148, 136, ${p.life * 0.28})`;
+                        ctx.beginPath();
+                        ctx.arc(px, py, p.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Draw Clean Drone Assembly
+                drawDrone(ctx, centerX, dronePy, state.thrust / MAX_THRUST, c);
+            }
+
+            function drawDrone(ctx, x, y, thrustRatio, c) {
+                ctx.save();
+                ctx.translate(x, y);
+
+                // Soft downwash plume proportional to thrust
+                if (thrustRatio > 0.04) {
+                    const plumeH = 8 + thrustRatio * 30;
+                    [-36, 36].forEach(rx => {
+                        const grad = ctx.createLinearGradient(rx, 5, rx, 5 + plumeH);
+                        grad.addColorStop(0, state.darkMode ? 'rgba(45, 212, 191, 0.55)' : 'rgba(13, 148, 136, 0.35)');
+                        grad.addColorStop(1, 'rgba(13, 148, 136, 0)');
+                        ctx.fillStyle = grad;
+                        ctx.beginPath();
+                        ctx.moveTo(rx - 8, 5);
+                        ctx.lineTo(rx + 8, 5);
+                        ctx.lineTo(rx + 4, 5 + plumeH);
+                        ctx.lineTo(rx - 4, 5 + plumeH);
+                        ctx.closePath();
+                        ctx.fill();
+                    });
+                }
+
+                // Landing skids
+                ctx.strokeStyle = c.droneSkid;
+                ctx.lineWidth = 2.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-16, 5);
+                ctx.lineTo(-22, 14);
+                ctx.lineTo(-9, 14);
+                ctx.moveTo(16, 5);
+                ctx.lineTo(22, 14);
+                ctx.lineTo(9, 14);
+                ctx.stroke();
+
+                // Main horizontal frame bar
+                ctx.strokeStyle = c.droneArm;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(-40, 0);
+                ctx.lineTo(40, 0);
+                ctx.stroke();
+
+                // Motors & spinning blades
+                [-36, 36].forEach(rx => {
+                    ctx.fillStyle = c.droneBodyTop;
+                    ctx.beginPath();
+                    ctx.roundRect(rx - 5, -7, 10, 10, 3);
+                    ctx.fill();
+
+                    const bladeHalf = 9 + Math.abs(Math.cos(state.rotorAngle)) * 12;
+                    ctx.strokeStyle = c.propeller;
+                    ctx.lineWidth = 2.4;
+                    ctx.beginPath();
+                    ctx.moveTo(rx - bladeHalf, -9);
+                    ctx.lineTo(rx + bladeHalf, -9);
+                    ctx.stroke();
+                });
+
+                // Sleek central body
+                const bodyGrad = ctx.createLinearGradient(0, -10, 0, 9);
+                bodyGrad.addColorStop(0, c.droneBodyTop);
+                bodyGrad.addColorStop(1, c.droneBodyBot);
+                ctx.fillStyle = bodyGrad;
+                ctx.strokeStyle = state.isSaturated ? c.droneSatAccent : c.droneAccent;
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.roundRect(-22, -9, 44, 17, 7);
+                ctx.fill();
+                ctx.stroke();
+
+                // Center indicator light
+                ctx.fillStyle = state.isSaturated ? c.droneSatAccent : c.droneAccent;
+                ctx.beginPath();
+                ctx.arc(0, -0.5, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // =========================================================================
+            // 7. CANVAS RENDERING: CLEAN HEIGHT-OVER-TIME PLOT
+            // =========================================================================
+            function renderPlot() {
+                const ctx = plotCtx;
+                const c = getTheme();
+                const w = plotWidth, h = plotHeight;
+                const padL = 38, padR = 14, padT = 16, padB = 24;
+                const plotW = w - padL - padR;
+                const plotH = h - padT - padB;
+
+                ctx.fillStyle = c.plotBg;
+                ctx.fillRect(0, 0, w, h);
+
+                // Clean horizontal altitude grid
+                ctx.lineWidth = 1;
+                for (let m = 0; m <= 10; m += 2) {
+                    const py = padT + (1 - m / WORLD_HEIGHT) * plotH;
+                    ctx.strokeStyle = c.plotGrid;
+                    ctx.beginPath();
+                    ctx.moveTo(padL, py);
+                    ctx.lineTo(w - padR, py);
+                    ctx.stroke();
+
+                    ctx.fillStyle = c.plotAxisText;
+                    ctx.font = '500 10px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(`${m}m`, padL - 6, py);
+                }
+
+                // Vertical time ticks every 2s
+                const tEnd = Math.max(PLOT_WINDOW_SEC, state.simTime);
+                const tStart = tEnd - PLOT_WINDOW_SEC;
+                const firstTick = Math.ceil(tStart / 2) * 2;
+                for (let t = firstTick; t <= tEnd; t += 2) {
+                    const px = padL + ((t - tStart) / PLOT_WINDOW_SEC) * plotW;
+                    ctx.strokeStyle = c.plotGrid;
+                    ctx.beginPath();
+                    ctx.moveTo(px, padT);
+                    ctx.lineTo(px, h - padB);
+                    ctx.stroke();
+
+                    ctx.fillStyle = c.plotAxisText;
+                    ctx.font = '500 10px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'top';
+                    ctx.fillText(`${t.toFixed(0)}s`, px, h - padB + 6);
+                }
+
+                if (state.history.length < 2) return;
+
+                const mapX = (t) => padL + ((t - tStart) / PLOT_WINDOW_SEC) * plotW;
+                const mapYAlt = (val) => padT + (1 - val / WORLD_HEIGHT) * plotH;
+                const mapYPct = (pct) => padT + (1 - pct / 100) * plotH;
+
+                // Soft shaded area between Target and Drone height (shows error shrinking visually!)
+                const visiblePts = state.history.filter(pt => mapX(pt.t) >= padL);
+                if (visiblePts.length >= 2) {
+                    ctx.save();
+                    ctx.fillStyle = c.traceErrorShade;
+                    ctx.beginPath();
+                    ctx.moveTo(mapX(visiblePts[0].t), mapYAlt(visiblePts[0].target));
+                    for (const pt of visiblePts) {
+                        ctx.lineTo(mapX(pt.t), mapYAlt(pt.target));
+                    }
+                    for (let i = visiblePts.length - 1; i >= 0; i--) {
+                        ctx.lineTo(mapX(visiblePts[i].t), mapYAlt(visiblePts[i].y));
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Optional Motor Power % Trace
+                if (state.showThrustTrace) {
+                    ctx.save();
+                    ctx.strokeStyle = c.traceThrust;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    visiblePts.forEach((pt, i) => {
+                        const px = mapX(pt.t), py = mapYPct(pt.thrustPct);
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    });
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Target Line (Dashed Blue)
+                ctx.save();
+                ctx.strokeStyle = c.traceTarget;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                visiblePts.forEach((pt, i) => {
+                    const px = mapX(pt.t), py = mapYAlt(pt.target);
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                });
+                ctx.stroke();
+                ctx.restore();
+
+                // Drone Altitude Line (Solid Teal)
+                if (visiblePts.length >= 2) {
+                    ctx.save();
+                    ctx.strokeStyle = c.traceDrone;
+                    ctx.lineWidth = 2.6;
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    visiblePts.forEach((pt, i) => {
+                        const px = mapX(pt.t), py = mapYAlt(pt.y);
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    });
+                    ctx.stroke();
+
+                    // Clean leading dot
+                    const last = visiblePts[visiblePts.length - 1];
+                    ctx.fillStyle = c.traceDrone;
+                    ctx.beginPath();
+                    ctx.arc(mapX(last.t), mapYAlt(last.y), 4, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            // =========================================================================
+            // 8. LIVE HUD, FORCE BARS & PLAIN-ENGLISH NARRATOR
+            // =========================================================================
+            function updateHUD() {
+                const err = state.targetY - state.y;
+                const thrustPct = Math.round((state.thrust / MAX_THRUST) * 100);
+
+                hudAlt.textContent = `${state.y.toFixed(1)} m`;
+                hudTarget.textContent = `${state.targetY.toFixed(1)} m`;
+                hudThrustPct.textContent = `${thrustPct}%`;
+
+                // Individual PID force readouts & smooth visual bars (scaled to 25 N full bar)
+                termP.textContent = `${state.pTerm >= 0 ? '+' : ''}${state.pTerm.toFixed(1)} N`;
+                termI.textContent = `${state.iTerm >= 0 ? '+' : ''}${state.iTerm.toFixed(1)} N`;
+                termD.textContent = `${state.dTerm >= 0 ? '+' : ''}${state.dTerm.toFixed(1)} N`;
+
+                barP.style.width = `${Math.min(100, (Math.abs(state.pTerm) / 25) * 100)}%`;
+                barI.style.width = `${Math.min(100, (Math.abs(state.iTerm) / 25) * 100)}%`;
+                barD.style.width = `${Math.min(100, (Math.abs(state.dTerm) / 25) * 100)}%`;
+
+                // Metrics strip
+                metricError.textContent = `${err >= 0 ? '+' : ''}${err.toFixed(2)} m`;
+                const s = state.step;
+                metricRise.textContent = s.riseTime !== null ? `${s.riseTime.toFixed(2)} s` : '--';
+                metricOvershoot.textContent = s.active ? `${s.maxOvershootPct.toFixed(0)}%` : '--';
+                metricSettling.textContent = s.settlingTime !== null ? `${s.settlingTime.toFixed(2)} s` : (s.active ? 'Settling...' : '--');
+
+                // Plain-English Status Narrator so anyone instantly knows what's happening
+                let msg = 'Holding steady on target';
+                let dotColor = 'bg-teal-500';
+
+                if (state.paused) {
+                    msg = 'Simulation paused';
+                    dotColor = 'bg-slate-400';
+                } else if (state.windTimer > 0) {
+                    msg = 'Wind gust hit! Controller fighting back...';
+                    dotColor = 'bg-amber-500 animate-ping';
+                } else if (state.ki < 0.05 && Math.abs(state.v) < 0.2 && Math.abs(err) > 0.35) {
+                    msg = 'Sagging below target — needs Gravity Fix (I)!';
+                    dotColor = 'bg-amber-500';
+                } else if (s.active && s.maxOvershootPct > 35 && Math.abs(state.v) > 0.8) {
+                    msg = 'Bouncing wildly! Try adding more Brake (D).';
+                    dotColor = 'bg-rose-500';
+                } else if (Math.abs(err) <= 0.14 && Math.abs(state.v) <= 0.18) {
+                    msg = 'Locked smoothly on target!';
+                    dotColor = 'bg-teal-500';
+                } else if (s.active && ((state.y - state.targetY) * s.delta > 0.25)) {
+                    msg = 'Overshot target — Brake (D) slowing it down.';
+                    dotColor = 'bg-amber-500';
+                } else if (err > 0.15) {
+                    msg = 'Climbing up toward target height...';
+                    dotColor = 'bg-blue-500';
+                } else {
+                    msg = 'Descending smoothly toward target...';
+                    dotColor = 'bg-blue-500';
+                }
+
+                narratorText.textContent = msg;
+                narratorDot.className = `w-2 h-2 rounded-full shrink-0 ${dotColor}`;
+
+                // Canvas alert pill
+                if (state.windTimer > 0) {
+                    statusBadge.textContent = 'Wind Gust Active';
+                    statusBadge.className = 'absolute bottom-4 left-1/2 -translate-x-1/2 pointer-events-none px-3.5 py-1.5 rounded-full text-xs font-semibold border shadow-sm bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40';
+                } else if (state.isSaturated) {
+                    statusBadge.textContent = state.thrust >= MAX_THRUST - 0.1 ? 'Motors at 100% Max Power' : 'Motors Cut to 0%';
+                    statusBadge.className = 'absolute bottom-4 left-1/2 -translate-x-1/2 pointer-events-none px-3.5 py-1.5 rounded-full text-xs font-semibold border shadow-sm bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/40';
+                } else {
+                    statusBadge.className = 'hidden';
+                }
+            }
+
+            // =========================================================================
+            // 9. PRESETS & INTERACTION HANDLERS
+            // =========================================================================
+            function applyPreset(name) {
+                const p = PRESETS[name];
+                if (!p) return;
+
+                state.kp = p.kp;
+                state.ki = p.ki;
+                state.kd = p.kd;
+                state.mass = p.mass;
+
+                sliderKp.value = p.kp;
+                sliderKi.value = p.ki;
+                sliderKd.value = p.kd;
+                sliderMass.value = p.mass;
+
+                valKp.textContent = p.kp.toFixed(1);
+                valKi.textContent = p.ki.toFixed(1);
+                valKd.textContent = p.kd.toFixed(1);
+                valMass.textContent = `${p.mass.toFixed(1)} kg`;
+                presetSummary.textContent = p.summary;
+
+                presetBtns.forEach(btn => {
+                    const active = btn.dataset.preset === name;
+                    btn.className = active
+                        ? 'preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+                });
+
+                runCleanStepTest();
+            }
+
+            function clearPresetHighlight() {
+                presetBtns.forEach(btn => {
+                    btn.className = 'preset-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+                });
+                presetSummary.textContent = 'Custom tuning — drag the blue target line to test!';
+            }
+
+            function togglePause() {
+                state.paused = !state.paused;
+                iconPause.classList.toggle('hidden', state.paused);
+                iconPlay.classList.toggle('hidden', !state.paused);
+                txtPause.textContent = state.paused ? 'Resume' : 'Pause';
+            }
+
+            function toggleTheme() {
+                state.darkMode = !state.darkMode;
+                document.documentElement.classList.toggle('dark', state.darkMode);
+                iconMoon.classList.toggle('hidden', state.darkMode);
+                iconSun.classList.toggle('hidden', !state.darkMode);
+                renderSimulation();
+                renderPlot();
+            }
+
+            // Slider Listeners
+            sliderKp.addEventListener('input', (e) => {
+                state.kp = parseFloat(e.target.value);
+                valKp.textContent = state.kp.toFixed(1);
+                clearPresetHighlight();
+            });
+
+            sliderKi.addEventListener('input', (e) => {
+                const newKi = parseFloat(e.target.value);
+                if (newKi > 0.01 && state.ki > 0.01) {
+                    state.integral = (state.integral * state.ki) / newKi;
+                } else if (newKi <= 0.01) {
+                    state.integral = 0;
+                }
+                state.ki = newKi;
+                valKi.textContent = state.ki.toFixed(1);
+                clearPresetHighlight();
+            });
+
+            sliderKd.addEventListener('input', (e) => {
+                state.kd = parseFloat(e.target.value);
+                valKd.textContent = state.kd.toFixed(1);
+                clearPresetHighlight();
+            });
+
+            sliderTarget.addEventListener('input', (e) => {
+                setTargetHeight(parseFloat(e.target.value), true);
+            });
+
+            sliderMass.addEventListener('input', (e) => {
+                state.mass = parseFloat(e.target.value);
+                valMass.textContent = `${state.mass.toFixed(1)} kg`;
+                clearPresetHighlight();
+            });
+
+            // Toggle & Button Listeners
+            toggleNoise.addEventListener('change', (e) => { state.sensorNoise = e.target.checked; });
+            toggleAntiWindup.addEventListener('change', (e) => { state.antiWindup = e.target.checked; });
+            toggleThrustTrace.addEventListener('change', (e) => {
+                state.showThrustTrace = e.target.checked;
+                legendControl.classList.toggle('hidden', !state.showThrustTrace);
+                legendControl.classList.toggle('flex', state.showThrustTrace);
+            });
+
+            btnAutoDemo.addEventListener('click', () => setAutoDemo(!state.autoDemo));
+            btnStepTest.addEventListener('click', runCleanStepTest);
+            btnPause.addEventListener('click', togglePause);
+            btnTheme.addEventListener('click', toggleTheme);
+
+            btnWindGust.addEventListener('click', () => {
+                state.windForce = -14.0;
+                state.windTimer = 0.65;
+                if (state.paused) togglePause();
+            });
+
+            presetBtns.forEach(btn => {
+                btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+            });
+
+            btnToggleLab.addEventListener('click', () => {
+                const isHidden = labPanel.classList.toggle('hidden');
+                labChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(90deg)';
+            });
+
+            btnToggleMath.addEventListener('click', () => {
+                const isHidden = mathPanel.classList.toggle('hidden');
+                mathChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+            });
+
+            // Unified Mouse + Touch Canvas Target Dragging
+            let isDraggingTarget = false;
+
+            function pointerToTarget(e) {
+                const rect = simCanvas.getBoundingClientRect();
+                const cy = e.clientY - rect.top;
+                setTargetHeight(canvasYToWorldY(cy), true);
+            }
+
+            simCanvas.addEventListener('pointerdown', (e) => {
+                isDraggingTarget = true;
+                state.hasUserDragged = true;
+                simCanvas.setPointerCapture(e.pointerId);
+                pointerToTarget(e);
+            });
+
+            simCanvas.addEventListener('pointermove', (e) => {
+                if (!isDraggingTarget) return;
+                pointerToTarget(e);
+            });
+
+            simCanvas.addEventListener('pointerup', () => {
+                if (isDraggingTarget) {
+                    isDraggingTarget = false;
+                    startStepMeasurement(state.y, state.targetY);
+                }
+            });
+
+            simCanvas.addEventListener('pointercancel', () => { isDraggingTarget = false; });
+
+            // =========================================================================
+            // 10. MAIN ANIMATION LOOP
+            // =========================================================================
+            let lastFrameTime = performance.now();
+            let accumulator = 0;
+
+            function mainLoop(now) {
+                const frameDt = Math.min(0.05, (now - lastFrameTime) / 1000);
+                lastFrameTime = now;
+
+                if (!state.paused) {
+                    accumulator += frameDt;
+                    while (accumulator >= FIXED_DT) {
+                        physicsStep(FIXED_DT);
+                        accumulator -= FIXED_DT;
+                    }
+                }
+
+                renderSimulation();
+                renderPlot();
+                updateHUD();
+
+                requestAnimationFrame(mainLoop);
+            }
+
+            window.addEventListener('load', () => {
+                resizeCanvases();
+                setAutoDemo(true);
+                applyPreset('optimal');
+                lastFrameTime = performance.now();
+                requestAnimationFrame(mainLoop);
+            });
+        })();
+    </script>
+</body>
+</html>
